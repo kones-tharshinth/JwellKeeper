@@ -16,15 +16,15 @@ async function fetchBackendBlob(path: string, fallbackMessage: string) {
   return response;
 }
 
-export async function downloadBackendFile(path: string, fallbackFilename: string) {
-  const response = await fetchBackendBlob(path, "Download failed");
+export async function downloadBackendFile(path: string, fallbackFilename: string, options?: { ownerPassword?: string }) {
+  const response = await fetchBackendBlob(buildPathWithParams(path, options), "Download failed");
   const blob = await response.blob();
   const filename = filenameFromDisposition(response.headers.get("content-disposition"), fallbackFilename);
   downloadBlob(blob, filename);
 }
 
-export async function viewBackendFile(path: string) {
-  const response = await fetchBackendBlob(path, "Preview failed");
+export async function viewBackendFile(path: string, options?: { ownerPassword?: string }) {
+  const response = await fetchBackendBlob(buildPathWithParams(path, options), "Preview failed");
   const blob = await response.blob();
   const url = URL.createObjectURL(blob);
   const win = window.open(url, "_blank", "noopener,noreferrer");
@@ -33,4 +33,11 @@ export async function viewBackendFile(path: string) {
     throw new Error("Popup blocked. Allow popups to view PDFs.");
   }
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+function buildPathWithParams(path: string, options?: { ownerPassword?: string }) {
+  const params = new URLSearchParams();
+  if (options?.ownerPassword) params.set("ownerPassword", options.ownerPassword);
+  const query = params.toString();
+  return query ? `${path}${path.includes("?") ? "&" : "?"}${query}` : path;
 }

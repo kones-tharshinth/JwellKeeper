@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import Decimal from "decimal.js";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -17,11 +18,15 @@ import { downloadBackendFile, viewBackendFile } from "@/lib/api/downloads";
 import { formatDate, formatMoney, formatWeight, shortId } from "@/lib/utils/format";
 import type { AuditReportStockRow, AuditReportSoldRow } from "@/lib/api/types";
 import { cn } from "@/lib/utils/cn";
+import { useAuthStore } from "@/lib/store/auth-store";
 
 export function AuditReportPage() {
   const [auditId, setAuditId] = useState("");
   const [downloading, setDownloading] = useState(false);
   const [viewing, setViewing] = useState(false);
+  const [reportPassword, setReportPassword] = useState("");
+  const user = useAuthStore((state) => state.user);
+  const isStockKeeper = user?.role === "STOCK_KEEPER";
 
   const audits = useQuery({ queryKey: ["audits", "report"], queryFn: () => auditApi.list({ size: 100 }) });
   const closedAudits = useMemo(
@@ -31,9 +36,9 @@ export function AuditReportPage() {
   const selectedAudit = closedAudits.find((audit) => audit.id === auditId) ?? closedAudits[0];
 
   const report = useQuery({
-    queryKey: ["audit-report", selectedAudit?.id],
-    queryFn: () => auditApi.report(selectedAudit!.id),
-    enabled: Boolean(selectedAudit),
+    queryKey: ["audit-report", selectedAudit?.id, reportPassword],
+    queryFn: () => auditApi.report(selectedAudit!.id, isStockKeeper ? reportPassword : undefined),
+    enabled: Boolean(selectedAudit) && (!isStockKeeper || reportPassword.trim().length > 0),
   });
 
   const currentRows = report.data?.currentStockItems ?? [];
@@ -45,9 +50,13 @@ export function AuditReportPage() {
 
   async function downloadPdf() {
     if (!selectedAudit) return;
+    if (isStockKeeper && !reportPassword.trim()) {
+      toast.error("Owner password is required to download audit reports for stock keepers.");
+      return;
+    }
     setDownloading(true);
     try {
-      await downloadBackendFile(`/audit/${selectedAudit.id}/pdf`, `audit-${selectedAudit.auditDate}-${selectedAudit.runNumber}.pdf`);
+      await downloadBackendFile(`/audit/${selectedAudit.id}/pdf`, `audit-${selectedAudit.auditDate}-${selectedAudit.runNumber}.pdf`, { ownerPassword: isStockKeeper ? reportPassword : undefined });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Audit PDF download failed");
     } finally {
@@ -57,9 +66,13 @@ export function AuditReportPage() {
 
   async function viewPdf() {
     if (!selectedAudit) return;
+    if (isStockKeeper && !reportPassword.trim()) {
+      toast.error("Owner password is required to view audit reports for stock keepers.");
+      return;
+    }
     setViewing(true);
     try {
-      await viewBackendFile(`/audit/${selectedAudit.id}/pdf`);
+      await viewBackendFile(`/audit/${selectedAudit.id}/pdf`, { ownerPassword: isStockKeeper ? reportPassword : undefined });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Audit PDF preview failed");
     } finally {
@@ -74,11 +87,11 @@ export function AuditReportPage() {
         description="Daily stock proof with today-added stock, existing stock, sold items, missing items, and per-type tally."
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" disabled={!selectedAudit || viewing} onClick={viewPdf}>
+            <Button variant="outline" size="sm" disabled={!selectedAudit || viewing || (isStockKeeper && !reportPassword.trim())} onClick={viewPdf}>
               <Eye className="h-4 w-4" />
               {viewing ? "Opening..." : "View PDF"}
             </Button>
-            <Button variant="outline" size="sm" disabled={!selectedAudit || downloading} onClick={downloadPdf}>
+            <Button variant="outline" size="sm" disabled={!selectedAudit || downloading || (isStockKeeper && !reportPassword.trim())} onClick={downloadPdf}>
               <Download className="h-4 w-4" />
               {downloading ? "Preparing..." : "Download PDF"}
             </Button>
@@ -111,6 +124,23 @@ export function AuditReportPage() {
         </CardContent>
       </Card>
 
+      {isStockKeeper ? (
+        <Card>
+          <CardContent className="flex flex-wrap items-end gap-3 p-4">
+            <div className="min-w-[240px] flex-1">
+              <label className="text-sm font-medium text-slate-600">Owner password</label>
+              <Input
+                type="password"
+                value={reportPassword}
+                onChange={(event) => setReportPassword(event.target.value)}
+                placeholder="Required to unlock the report"
+              />
+            </div>
+            <p className="text-sm text-slate-500">Stock keepers need the owner password before the report can be viewed or downloaded.</p>
+          </CardContent>
+        </Card>
+      ) : null}
+
       {selectedAudit && (
         <>
           {report.isLoading ? (
@@ -124,12 +154,12 @@ export function AuditReportPage() {
                 <SummaryCard icon={<Boxes className="h-5 w-5" />} label="Already available" value={alreadyAvailableRows.length} sub="Older stock still available" color="slate" />
                 <SummaryCard icon={<ShoppingBag className="h-5 w-5" />} label="Sold today" value={soldRows.length} sub={salesTotals(report.data.salesTotalsByCurrency)} color="blue" />
                 <SummaryCard icon={<TriangleAlert className="h-5 w-5" />} label="Missing" value={missingRows.length} sub={missingRows.length ? "Needs follow-up" : "All accounted for"} color={missingRows.length ? "rose" : "slate"} />
-                <SummaryCard icon={<Scale className="h-5 w-5" />} label="Current stock weight" value={formatWeight(currentStockWeight)} sub={`${currentRows.length} stock row${currentRows.length === 1 ? "" : "s"}`} color="emerald" />
+                <SummaryCard icon={<Scale className="h-5 w-5" />} label="Current stock weight" value={isStockKeeper ? <RestrictedWeightValue /> : formatWeight(currentStockWeight)} sub={`${currentRows.length} stock row${currentRows.length === 1 ? "" : "s"}`} color="emerald" />
               </section>
 
               <ReportLegend />
 
-              <TypeTallyTable rows={report.data.typeTallies} />
+              <TypeTallyTable rows={report.data.typeTallies} blurWeight={isStockKeeper} />
 
               <Card>
                 <CardHeader>
@@ -191,7 +221,7 @@ function LegendItem({ className, title, text }: { className: string; title: stri
   );
 }
 
-function TypeTallyTable({ rows }: { rows: { typeName: string; todayAddedCount: number; alreadyAvailableCount: number; missingCount: number; currentStockCount: number; soldTodayCount: number; currentStockWeight: string }[] }) {
+function TypeTallyTable({ rows, blurWeight = false }: { rows: { typeName: string; todayAddedCount: number; alreadyAvailableCount: number; missingCount: number; currentStockCount: number; soldTodayCount: number; currentStockWeight: string }[]; blurWeight?: boolean }) {
   return (
     <Card>
       <CardHeader>
@@ -224,7 +254,7 @@ function TypeTallyTable({ rows }: { rows: { typeName: string; todayAddedCount: n
                     <td className={cn("px-4 py-3", row.missingCount > 0 && "font-semibold text-rose-700")}>{row.missingCount}</td>
                     <td className="px-4 py-3 font-semibold text-slate-900">{row.currentStockCount}</td>
                     <td className="px-4 py-3">{row.soldTodayCount}</td>
-                    <td className="px-4 py-3">{formatWeight(row.currentStockWeight)}</td>
+                    <td className="px-4 py-3">{blurWeight ? <RestrictedWeightValue /> : formatWeight(row.currentStockWeight)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -343,6 +373,10 @@ function SummaryCard({ icon, label, value, sub, color = "gold" }: { icon: React.
       </CardContent>
     </Card>
   );
+}
+
+function RestrictedWeightValue() {
+  return <span className="select-none blur-[3px]" aria-label="Restricted total weight">••••••</span>;
 }
 
 function EmptyRows({ text }: { text: string }) {

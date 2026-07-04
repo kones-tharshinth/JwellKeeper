@@ -11,6 +11,7 @@ import { StatCard } from "@/components/shared/stat-card";
 import { SkeletonBlock } from "@/components/shared/states";
 import { SalesTrendChart } from "@/components/charts/sales-trend-chart";
 import { analyticsApi } from "@/lib/api/queries";
+import { useAuthStore } from "@/lib/store/auth-store";
 import { formatWeight, todayIsoDate } from "@/lib/utils/format";
 import type { AnalyticsRange } from "@/lib/api/types";
 import { cn } from "@/lib/utils/cn";
@@ -116,10 +117,16 @@ function TimeRangeBar({
 
 // ─── Dashboard page ───────────────────────────────────────────────────────────
 
+export function RestrictedWeightValue() {
+  return <span className="select-none blur-[3px]" aria-label="Restricted total weight">••••••</span>;
+}
+
 export function DashboardPage() {
   const [range, setRange] = useState<AnalyticsRange>("THIS_MONTH");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
+  const user = useAuthStore((state) => state.user);
+  const isStockKeeper = user?.role === "STOCK_KEEPER";
 
   const canFetch = range !== "CUSTOM" || (!!customFrom && !!customTo && customFrom <= customTo);
 
@@ -193,11 +200,17 @@ export function DashboardPage() {
           <SkeletonBlock />
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
           <StatCard
             label="Available stock"
             value={summary.data?.availableStockCount ?? 0}
             icon={<Boxes className="h-5 w-5" />}
+          />
+          <StatCard
+            label="Current stock weight"
+            value={isStockKeeper ? <RestrictedWeightValue /> : formatWeight(summary.data?.availableStockWeight)}
+            detail={detailLabel}
+            icon={<Scale className="h-5 w-5" />}
           />
           <StatCard
             label="Items sold"

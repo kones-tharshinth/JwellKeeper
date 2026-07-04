@@ -101,7 +101,7 @@ export const auditApi = {
     apiClient.post<StockAudit>(`/audits/${auditId}/force-close`, payload).then((r) => r.data),
   close: (auditId: string, ownerPassword?: string) =>
     apiClient.post<StockAudit>("/audit/close", { auditId, ownerPassword }).then((r) => r.data),
-  report: (auditId: string) => apiClient.get<AuditReport>("/audit/report", { params: { auditId } }).then((r) => r.data),
+  report: (auditId: string, ownerPassword?: string) => apiClient.get<AuditReport>("/audit/report", { params: { auditId, ownerPassword } }).then((r) => r.data),
 };
 
 export const shopApi = {

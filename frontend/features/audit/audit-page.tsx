@@ -14,6 +14,7 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { PaginationControls } from "@/components/tables/pagination-controls";
 import { auditApi, shopApi } from "@/lib/api/queries";
 import { downloadBackendFile, viewBackendFile } from "@/lib/api/downloads";
+import { useAuthStore } from "@/lib/store/auth-store";
 import { formatDate, todayIsoDate } from "@/lib/utils/format";
 
 export function AuditPage() {
@@ -23,6 +24,8 @@ export function AuditPage() {
   const [ownerPasswords, setOwnerPasswords] = useState<Record<string, string>>({});
   const [forceReasons, setForceReasons] = useState<Record<string, string>>({});
   const [repeatReason, setRepeatReason] = useState("");
+  const user = useAuthStore((state) => state.user);
+  const isStockKeeper = user?.role === "STOCK_KEEPER";
   const audits = useQuery({ queryKey: ["audits", page], queryFn: () => auditApi.list({ page, size: 10 }) });
   const shopState = useQuery({ queryKey: ["shop-state", auditDate], queryFn: () => shopApi.state(auditDate) });
   const auditsForDate = audits.data?.content.filter((audit) => audit.auditDate === auditDate) || [];
@@ -61,6 +64,23 @@ export function AuditPage() {
 
   function setForceReason(auditId: string, value: string) {
     setForceReasons((current) => ({ ...current, [auditId]: value }));
+  }
+
+  async function handleReportAction(audit: { id: string; auditDate: string }, action: "view" | "download", password?: string) {
+    const resolvedPassword = password?.trim();
+    if (isStockKeeper && !resolvedPassword) {
+      toast.error("Owner password is required to view or download audit reports for stock keepers.");
+      return;
+    }
+    try {
+      if (action === "view") {
+        await viewBackendFile(`/audit/${audit.id}/pdf`, { ownerPassword: isStockKeeper ? resolvedPassword : undefined });
+      } else {
+        await downloadBackendFile(`/audit/${audit.id}/pdf`, `audit-${audit.auditDate}.pdf`, { ownerPassword: isStockKeeper ? resolvedPassword : undefined });
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : action === "view" ? "PDF preview failed" : "PDF download failed");
+    }
   }
 
   return (
@@ -184,30 +204,46 @@ export function AuditPage() {
                           Force close
                         </Button>
                       ) : null}
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() =>
-                          viewBackendFile(`/audit/${audit.id}/pdf`).catch((error) =>
-                            toast.error(error instanceof Error ? error.message : "PDF preview failed"),
-                          )
-                        }
-                      >
-                        <Eye className="h-4 w-4" />
-                        View
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() =>
-                          downloadBackendFile(`/audit/${audit.id}/pdf`, `audit-${audit.auditDate}.pdf`).catch((error) =>
-                            toast.error(error instanceof Error ? error.message : "PDF download failed"),
-                          )
-                        }
-                      >
-                        <Download className="h-4 w-4" />
-                        PDF
-                      </Button>
+                      {isStockKeeper ? (
+                        <PasswordConfirmDialog
+                          trigger={
+                            <Button variant="outline" size="sm">
+                              <Eye className="h-4 w-4" />
+                              View
+                            </Button>
+                          }
+                          title="Owner password required"
+                          description="Enter the owner password to view this audit report."
+                          passwordLabel="Owner password"
+                          confirmLabel="Continue"
+                          onConfirm={(password) => handleReportAction(audit, "view", password)}
+                        />
+                      ) : (
+                        <Button variant="outline" size="sm" onClick={() => handleReportAction(audit, "view")}>
+                          <Eye className="h-4 w-4" />
+                          View
+                        </Button>
+                      )}
+                      {isStockKeeper ? (
+                        <PasswordConfirmDialog
+                          trigger={
+                            <Button variant="outline" size="sm">
+                              <Download className="h-4 w-4" />
+                              PDF
+                            </Button>
+                          }
+                          title="Owner password required"
+                          description="Enter the owner password to download this audit report."
+                          passwordLabel="Owner password"
+                          confirmLabel="Continue"
+                          onConfirm={(password) => handleReportAction(audit, "download", password)}
+                        />
+                      ) : (
+                        <Button variant="outline" size="sm" onClick={() => handleReportAction(audit, "download")}>
+                          <Download className="h-4 w-4" />
+                          PDF
+                        </Button>
+                      )}
                     </div>
                   </td>
                 </tr>

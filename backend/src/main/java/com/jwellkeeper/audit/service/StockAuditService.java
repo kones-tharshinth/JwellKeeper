@@ -282,16 +282,34 @@ public class StockAuditService {
 
     @Transactional(readOnly = true)
     public AuditReportResponse report(UUID auditId) {
+        return report(auditId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public AuditReportResponse report(UUID auditId, String ownerPassword) {
+        requireAuditReportAccess(ownerPassword);
         StockAudit audit = findAudit(auditId);
         return buildReport(audit);
     }
 
     @Transactional
     public byte[] generatePdf(UUID auditId) {
+        return generatePdf(auditId, null);
+    }
+
+    @Transactional
+    public byte[] generatePdf(UUID auditId, String ownerPassword) {
+        requireAuditReportAccess(ownerPassword);
         StockAudit audit = findAudit(auditId);
         AuditReportResponse report = buildReport(audit);
         logService.log("AUDIT_PDF_DOWNLOADED", "StockAudit", audit.getId(), "SUCCESS", auditName(audit) + " PDF generated", Map.of("auditDate", audit.getAuditDate().toString(), "auditName", auditName(audit), "runNumber", audit.getRunNumber()));
         return pdfService.generate(audit, report);
+    }
+
+    private void requireAuditReportAccess(String ownerPassword) {
+        if (TenantContext.requireUser().role() == UserRole.STOCK_KEEPER) {
+            authorizationService.validateOwnerPasswordForTenant(ownerPassword, "Owner password is required to view audit reports");
+        }
     }
 
     private StockAudit findAudit(UUID auditId) {

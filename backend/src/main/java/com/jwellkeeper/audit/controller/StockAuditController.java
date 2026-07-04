@@ -60,16 +60,16 @@ public class StockAuditController {
     }
 
     @GetMapping("/report")
-    public ApiResponse<?> report(@RequestParam(required = false) UUID auditId, Pageable pageable) {
+    public ApiResponse<?> report(@RequestParam(required = false) UUID auditId, @RequestParam(required = false) String ownerPassword, Pageable pageable) {
         if (auditId != null) {
-            return ApiResponse.success("Audit report fetched", service.report(auditId));
+            return ApiResponse.success("Audit report fetched", service.report(auditId, ownerPassword));
         }
         return ApiResponse.success("Audit reports fetched", service.list(pageable));
     }
 
     @GetMapping("/{id}/pdf")
-    public ResponseEntity<byte[]> pdf(@PathVariable UUID id) {
-        byte[] bytes = service.generatePdf(id);
+    public ResponseEntity<byte[]> pdf(@PathVariable UUID id, @RequestParam(required = false) String ownerPassword) {
+        byte[] bytes = service.generatePdf(id, ownerPassword);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=audit-" + id + ".pdf")
                 .contentType(MediaType.APPLICATION_PDF)

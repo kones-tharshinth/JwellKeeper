@@ -57,7 +57,7 @@ public class BillingService {
     @Transactional
     public BillResponse create(CreateBillRequest request) {
         UUID tenantId = TenantContext.requireTenantId();
-        authorizationService.requireAny(UserRole.OWNER, UserRole.MANAGER, UserRole.CASHIER, UserRole.STAFF);
+        authorizationService.requireAny(UserRole.OWNER, UserRole.MANAGER, UserRole.CASHIER, UserRole.STAFF, UserRole.STOCK_KEEPER);
         LocalDate billDate = request.billDate() == null ? LocalDate.now() : request.billDate();
         if (shopStateService.isClosed(tenantId, billDate)) {
             throw new ConflictException("Billing is blocked because the shop is closed for " + billDate);

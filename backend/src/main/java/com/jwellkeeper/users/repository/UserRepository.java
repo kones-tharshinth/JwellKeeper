@@ -20,4 +20,6 @@ public interface UserRepository extends JpaRepository<UserAccount, UUID> {
     Page<UserAccount> findByTenantIdAndRole(UUID tenantId, UserRole role, Pageable pageable);
 
     Page<UserAccount> findByTenantIdAndRoleNot(UUID tenantId, UserRole role, Pageable pageable);
+
+    Optional<UserAccount> findFirstByTenantIdAndRoleAndActiveTrue(UUID tenantId, UserRole role);
 }

@@ -89,7 +89,6 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (searchParams.get("accessDenied") === "owner") toast.error("Owner access is required for that page.");
-    if (searchParams.get("accessDenied") === "billing") toast.error("Billing access is not enabled for stock keeper users.");
   }, [searchParams]);
 
   async function logout() {
@@ -98,7 +97,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     router.replace("/login");
   }
 
-  const allowedNavItems = navItems.filter((item) => !(item.href === "/dashboard/billing" && user?.role === "STOCK_KEEPER"));
+  const allowedNavItems = navItems;
   const items = user?.role === "OWNER" ? allowedNavItems : allowedNavItems;
   const adminItems = user?.role === "OWNER" ? ownerItems : [];
   const sidebarShopName = user?.shopName?.trim() || "Jewellery Shop";

@@ -34,12 +34,6 @@ export default async function proxy(request: NextRequest) {
     return NextResponse.redirect(dashboardUrl);
   }
 
-  if (path.startsWith("/dashboard/billing") && session?.role === "STOCK_KEEPER") {
-    const dashboardUrl = new URL("/dashboard", request.url);
-    dashboardUrl.searchParams.set("accessDenied", "billing");
-    return NextResponse.redirect(dashboardUrl);
-  }
-
   return NextResponse.next();
 }
 

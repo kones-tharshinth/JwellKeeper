@@ -58,4 +58,15 @@ public class AuthorizationService {
         requireAny(UserRole.OWNER);
         validateCurrentUserPassword(password, missingPasswordMessage);
     }
+
+    public void validateOwnerPasswordForTenant(String password, String missingPasswordMessage) {
+        if (password == null || password.isBlank()) {
+            throw new BadRequestException(missingPasswordMessage);
+        }
+        var owner = userRepository.findFirstByTenantIdAndRoleAndActiveTrue(TenantContext.requireTenantId(), UserRole.OWNER)
+                .orElseThrow(() -> new ForbiddenException("Owner account not found"));
+        if (!passwordEncoder.matches(password, owner.getPasswordHash())) {
+            throw new BadRequestException("Password is invalid");
+        }
+    }
 }
